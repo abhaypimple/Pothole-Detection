@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pothole Digital Twin</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#6b7280;--bd:#e3e6ea}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2125;--tx:#e8eaed;--mut:#9aa3ad;--bd:#2b3036}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--tx);display:grid;grid-template-columns:1fr 340px;height:100vh}
+#map{height:100%}aside{padding:14px;overflow:auto;border-left:1px solid var(--bd)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px}.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:11px}
+.item{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.item small{color:var(--mut)}button{cursor:pointer;border:1px solid var(--bd);background:transparent;color:var(--tx);border-radius:6px;padding:4px 8px}
+@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:60vh 1fr}}
+</style></head><body>
+<div id="map"></div>
+<aside><h3 style="margin:0 0 10px">Pothole Digital Twin <small id="live" style="color:var(--mut)">connecting…</small></h3>
+<div class="stats"><div class="stat"><b id="sOpen">0</b><span>Open</span></div><div class="stat"><b id="sHigh">0</b><span>High severity</span></div><div class="stat"><b id="sHealth">100</b><span>Network health</span></div></div>
+<button onclick="fitAll()" style="width:100%;margin-bottom:10px">Show all potholes on map</button><div id="list"></div></aside>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([12.9716,77.5946],16);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const COL={low:'#eab308',medium:'#f97316',high:'#dc2626'},marks={},data={};let cellLayer=L.layerGroup().addTo(map),fit=false;
+const hc=h=>h>80?'#16a34a':h>50?'#eab308':'#dc2626';
+function draw(p){data[p.id]=p;if(marks[p.id])map.removeLayer(marks[p.id]);
+ if(p.status!=='repaired'){marks[p.id]=L.circleMarker([p.lat,p.lon],{radius:6+(p.severity==='high')*4,color:COL[p.severity],fillOpacity:p.status==='suspected'?.3:.8})
+ .bindPopup(`#${p.id} ${p.severity}<br>${p.status}, seen ${p.sightings}x`).bindTooltip('#'+p.id,{permanent:true,direction:'top',offset:[0,-4]}).addTo(map)}
+ renderList()}
+function renderList(){const o=Object.values(data).filter(p=>p.status!=='repaired').sort((a,b)=>b.last_seen-a.last_seen);
+ document.getElementById('list').innerHTML=o.map(p=>`<div class="item"><div style="cursor:pointer" onclick="focusP(${p.id})"><b style="color:${COL[p.severity]}">${p.severity}</b> #${p.id}<br><small>${p.status} · ${p.sightings} sightings<br>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</small></div><button onclick="rep(${p.id})">Mark repaired</button></div>`).join('')}
+async function rep(id){await fetch(`/api/potholes/${id}/repair`,{method:'POST'});loadTwin()}
+async function loadTwin(){const t=await (await fetch('/api/twin')).json();
+ sOpen.textContent=t.open;sHigh.textContent=t.high;sHealth.textContent=t.network_health;
+ cellLayer.clearLayers();t.cells.forEach(c=>L.rectangle([[c.lat-.0005,c.lon-.0005],[c.lat+.0005,c.lon+.0005]],{color:hc(c.health),weight:1,fillOpacity:.12}).bindTooltip(`Road cell health ${c.health}`).addTo(cellLayer))}
+function fitAll(){const pts=Object.values(data).filter(p=>p.status!=='repaired').map(p=>[p.lat,p.lon]);if(pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:18})}
+function focusP(id){const m=marks[id];if(m){map.flyTo(m.getLatLng(),18);m.openPopup()}}
+async function init(){(await (await fetch('/api/potholes')).json()).forEach(draw);fitAll();loadTwin()}
+function connect(){const w=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+ w.onopen=()=>{live.textContent='● live';live.style.color='#16a34a';w.send('hi')};
+ w.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='pothole'){draw(m.data);loadTwin();if(m.data.status!=='repaired'&&!map.getBounds().contains([m.data.lat,m.data.lon]))fitAll()}};
+ w.onclose=()=>{live.textContent='reconnecting…';setTimeout(connect,2000)}}
+init();connect();
+</script></body></html>

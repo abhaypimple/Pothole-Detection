@@ -1,0 +1,16 @@
+server_url: http://localhost:8000   # IP of the machine running the twin server
+api_key: change-me                  # must match TWIN_API_KEY on the server
+device_id: edge-01
+model: yolov8n.pt                   # replace with runs/detect/pothole/weights/best.pt after training
+source: 0                           # 0 = webcam, or path to a video file / RTSP url
+conf: 0.45
+imgsz: 640
+frame_skip: 2                       # process every Nth frame (saves CPU on small devices)
+cooldown_s: 2                       # min seconds between reports
+show: true                          # preview window (set false on headless devices)
+gps:
+  mode: sim                         # sim | serial
+  start: [12.9716, 77.5946]         # lat, lon where the simulated drive starts
+  step_m: 1.5                       # metres moved per processed frame (sim)
+  port: /dev/ttyUSB0
+  baud: 9600
